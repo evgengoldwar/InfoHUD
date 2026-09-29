@@ -2,6 +2,8 @@ package com.gtnewhorizons.infohud.hud.tags;
 
 import static com.gtnewhorizons.infohud.hud.tags.TagRegistry.register;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 import net.minecraft.client.Minecraft;
@@ -17,6 +19,7 @@ import net.minecraft.util.StatCollector;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.BiomeGenBase;
+import net.minecraftforge.common.BiomeDictionary;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingEvent;
 
@@ -40,6 +43,10 @@ public final class VanillaTags {
     private static int lastJumpStat = -1;
     private static int statsTimer = STATS_REFRESH_TICKS;
     private static boolean jumpListenerRegistered = false;
+
+    private static int cachedBiomeId = Integer.MIN_VALUE;
+    private static int cachedDimensionId = Integer.MIN_VALUE;
+    private static String cachedBiomeTags = "";
 
     private VanillaTags() {}
 
@@ -90,6 +97,7 @@ public final class VanillaTags {
         register(cat, "dim_name", () -> world().provider.getDimensionName());
         register(cat, "dim_id", () -> str(world().provider.dimensionId));
         register(cat, "biome", () -> biome().biomeName);
+        register(cat, "biome_tags", VanillaTags::biomeTags);
         register(cat, "humidity", () -> String.format(Locale.ROOT, "%.0f", biome().rainfall * 100));
         register(
             cat,
@@ -156,6 +164,38 @@ public final class VanillaTags {
         return StatCollector.canTranslate(fullKey) ? StatCollector.translateToLocal(fullKey) : key;
     }
 
+    private static String biomeTags() {
+        World world = world();
+        BiomeGenBase biome = biome();
+        if (world == null || biome == null) return null;
+
+        int dimId = world.provider.dimensionId;
+        if (biome.biomeID == cachedBiomeId && dimId == cachedDimensionId) {
+            return cachedBiomeTags;
+        }
+
+        BiomeDictionary.Type[] types = BiomeDictionary.getTypesForBiome(biome);
+        if (types.length == 0) {
+            cachedBiomeId = biome.biomeID;
+            cachedDimensionId = dimId;
+            cachedBiomeTags = "";
+            return cachedBiomeTags;
+        }
+
+        List<String> names = new ArrayList<>(types.length);
+        for (BiomeDictionary.Type type : types) {
+            if (type != null) {
+                names.add(type.name());
+            }
+        }
+        names.sort(String::compareTo);
+
+        cachedBiomeId = biome.biomeID;
+        cachedDimensionId = dimId;
+        cachedBiomeTags = String.join(", ", names);
+        return cachedBiomeTags;
+    }
+
     private static String weather() {
         if (world().isThundering()) return value("weather.thunder");
         if (world().isRaining()) return value("weather.rain");
@@ -163,6 +203,7 @@ public final class VanillaTags {
     }
 
     private static int stat(StatBase stat) {
+        if (stat == null) return 0;
         return player().getStatFileWriter()
             .writeStat(stat);
     }
